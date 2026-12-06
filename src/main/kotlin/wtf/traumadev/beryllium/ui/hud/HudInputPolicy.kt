@@ -29,11 +29,13 @@ internal object HudInputPolicy {
 		}
 		EventBus.subscribe<MouseClickEvent>(priority = POLICY_PRIORITY) { event ->
 			if (!active()) return@subscribe
+			val hadFocus = HudManager.host().hasFocusedView()
 			val consumed = if (HudManager.editMode) {
 				HudManager.routeEditClick(event.x, event.y, event.button, event.action)
 			} else {
 				HudManager.host().routeMouseClick(event.x, event.y, event.button, event.action, event.mods)
 			}
+			if (hadFocus && !HudManager.host().hasFocusedView()) restoreChatTextInput()
 			if (consumed) event.isCancelled = true
 		}
 		EventBus.subscribe<MouseScrollEvent>(priority = POLICY_PRIORITY) { event ->
@@ -55,6 +57,13 @@ internal object HudInputPolicy {
 	private fun active(): Boolean {
 		if (!chatOpen && !HudManager.editMode) return false
 		return HudManager.visible()
+	}
+
+	private fun restoreChatTextInput() {
+		val minecraft = Minecraft.getInstance()
+		val screen = minecraft.gui.screen() as? ChatScreen ?: return
+		val focused = screen.focused ?: return
+		if (focused.isFocused) minecraft.onTextInputFocusChange(focused, true)
 	}
 
 	private fun updateChatState() {

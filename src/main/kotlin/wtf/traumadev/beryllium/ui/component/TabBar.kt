@@ -11,6 +11,8 @@ import wtf.traumadev.beryllium.ui.anim.SpringFloat
 import wtf.traumadev.beryllium.ui.draw.UiCanvas
 import wtf.traumadev.beryllium.ui.layout.Padding
 
+enum class TabIndicatorStyle { UNDERLINE, PILL }
+
 class TabBar : ViewGroup() {
 	private val indicatorX = SpringFloat(0f, INDICATOR_STIFFNESS, INDICATOR_DAMPING)
 	private val indicatorWidth = SpringFloat(0f, INDICATOR_STIFFNESS, INDICATOR_DAMPING)
@@ -55,6 +57,16 @@ class TabBar : ViewGroup() {
 			requestLayout()
 		}
 	var indicatorColor: Int = Colors.WHITE
+	var indicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE
+		set(value) {
+			field = value
+			requestLayout()
+		}
+	var backgroundColor: Int = Colors.TRANSPARENT
+	var borderColor: Int = Colors.TRANSPARENT
+	var borderWidth: Float = 0f
+	var cornerRadius: Float = 8f
+	var tabRadius: Float = 6f
 	var indicatorHeight: Float = 2f
 		set(value) {
 			field = value
@@ -100,8 +112,8 @@ class TabBar : ViewGroup() {
 	private fun updateIndicator(animate: Boolean) {
 		val tab = tabs.getOrNull(selected)
 		if (tab == null || tab.width <= 0f) return
-		val targetX = tab.x + tabPadding
-		val targetWidth = (tab.width - tabPadding * 2f).coerceAtLeast(0f)
+		val targetX = if (indicatorStyle == TabIndicatorStyle.PILL) tab.x else tab.x + tabPadding
+		val targetWidth = if (indicatorStyle == TabIndicatorStyle.PILL) tab.width else (tab.width - tabPadding * 2f).coerceAtLeast(0f)
 		if (!animate || !indicatorInitialized) {
 			indicatorX.snapTo(targetX)
 			indicatorWidth.snapTo(targetWidth)
@@ -124,24 +136,37 @@ class TabBar : ViewGroup() {
 			count++
 		}
 		if (count > 1) contentWidth += gap * (count - 1)
+		val underlineReserve = if (indicatorStyle == TabIndicatorStyle.UNDERLINE) indicatorHeight else 0f
 		width = resolveSize(widthSpec, availableWidth, contentWidth)
-		height = resolveSize(heightSpec, availableHeight, padding.vertical + contentHeight + indicatorHeight)
+		height = resolveSize(heightSpec, availableHeight, padding.vertical + contentHeight + underlineReserve)
 	}
 
 	override fun onArrange() {
 		var cursor = padding.left
+		val underlineReserve = if (indicatorStyle == TabIndicatorStyle.UNDERLINE) indicatorHeight else 0f
+		val availableHeight = (height - padding.vertical - underlineReserve).coerceAtLeast(0f)
 		for (tab in tabs) {
 			if (!tab.visible) continue
-			tab.arrange(cursor, padding.top)
+			val tabY = padding.top + ((availableHeight - tab.height) / 2f).coerceAtLeast(0f)
+			tab.arrange(cursor, tabY)
 			cursor += tab.width + gap
 		}
 		updateIndicator(animate = indicatorInitialized)
 	}
 
 	override fun onDraw(canvas: UiCanvas) {
+		if (backgroundColor != Colors.TRANSPARENT || borderWidth > 0f) {
+			canvas.panel(0f, 0f, width, height, cornerRadius, backgroundColor, borderColor = borderColor, borderWidth = borderWidth)
+		}
 		if (indicatorWidth.value > 0f) {
-			val radius = minOf(indicatorRadius, indicatorHeight / 2f)
-			canvas.panel(indicatorX.value, height - indicatorHeight, indicatorWidth.value, indicatorHeight, radius, indicatorColor)
+			if (indicatorStyle == TabIndicatorStyle.PILL) {
+				val pillHeight = (height - padding.vertical).coerceAtLeast(0f)
+				val radius = minOf(tabRadius, pillHeight / 2f)
+				canvas.panel(indicatorX.value, padding.top, indicatorWidth.value, pillHeight, radius, indicatorColor)
+			} else {
+				val radius = minOf(indicatorRadius, indicatorHeight / 2f)
+				canvas.panel(indicatorX.value, height - indicatorHeight, indicatorWidth.value, indicatorHeight, radius, indicatorColor)
+			}
 		}
 		super.onDraw(canvas)
 	}

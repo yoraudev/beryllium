@@ -34,7 +34,13 @@ void main() {
     float innerDistance = roundedBoxDistance(fragLocal, max(size - vec2(border), vec2(0.0)), max(radius - border, 0.0));
     float borderCoverage = border > 0.0 ? clamp(0.5 + innerDistance / aa, 0.0, 1.0) * fillCoverage : 0.0;
 
-    vec4 surface = vec4(mix(vertexColor.rgb, fragBorderColor.rgb, borderCoverage), vertexColor.a * fillCoverage);
+    float bAlpha = fragBorderColor.a * borderCoverage;
+    float srcAlpha = vertexColor.a;
+    float compAlpha = bAlpha + srcAlpha * (1.0 - bAlpha);
+    vec3 compRgb = compAlpha > 0.0
+        ? (fragBorderColor.rgb * bAlpha + vertexColor.rgb * srcAlpha * (1.0 - bAlpha)) / compAlpha
+        : vec3(0.0);
+    vec4 surface = vec4(compRgb, compAlpha * fillCoverage);
 
     vec4 shadow = vec4(0.0);
     if (fragShadowColor.a > 0.0 && shadowSpread > 0.0) {

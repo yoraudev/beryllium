@@ -13,6 +13,7 @@ internal class UiHost(
 	val root: ViewGroup,
 	val closeHandler: (() -> Unit)? = null,
 	var drawGate: (() -> Boolean)? = null,
+	var resizeHandler: ((Float, Float) -> Unit)? = null,
 	surface: Renderer2D = Renderer.gui
 ) {
 	val overlays = ArrayList<View>()
@@ -89,19 +90,24 @@ internal class UiHost(
 
 	fun clearFocus() {
 		val current = focused ?: return
+		focused = null
 		current.focused = false
 		current.onFocusLost()
-		focused = null
 	}
 
+	internal fun hasFocusedView(): Boolean = focused != null
+
 	internal fun forgetView(view: View) {
-		if (hovered === view) hovered = null
-		if (pressed === view) {
+		if (hovered?.let { isSelfOrDescendant(it, view) } == true) hovered = null
+		if (pressed?.let { isSelfOrDescendant(it, view) } == true) {
 			pressed = null
 			pressConsumed = false
 		}
-		if (focused === view) focused = null
+		if (focused?.let { isSelfOrDescendant(it, view) } == true) clearFocus()
 	}
+
+	private fun isSelfOrDescendant(candidate: View, ancestor: View): Boolean =
+		generateSequence(candidate) { it.parent }.any { it === ancestor }
 
 	private fun attach(view: View) {
 		view.host = this
@@ -124,7 +130,12 @@ internal class UiHost(
 		if (drawGate?.invoke() == false) return
 		val g = Renderer.gui
 		if (layoutDirty || g.guiWidth != lastWidth || g.guiHeight != lastHeight) {
+			val resized = g.guiWidth != lastWidth || g.guiHeight != lastHeight
 			relayout(g.guiWidth, g.guiHeight)
+			if (resized && g.guiWidth > 0f && g.guiHeight > 0f) {
+				resizeHandler?.invoke(g.guiWidth, g.guiHeight)
+				if (layoutDirty) relayout(g.guiWidth, g.guiHeight)
+			}
 		}
 		root.draw(canvas)
 		for (overlay in overlays) overlay.draw(canvas)

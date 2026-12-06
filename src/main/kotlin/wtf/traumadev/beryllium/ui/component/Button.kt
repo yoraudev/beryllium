@@ -41,6 +41,10 @@ class Button : ViewGroup() {
 		}
 	var selectedColor: Int = Colors.hex("#5B7CFF")
 	var selectedBorderColor: Int = Colors.hex("#5B7CFF")
+	var indicatorColor: Int = Colors.TRANSPARENT
+	var indicatorWidth: Float = 0f
+	var indicatorRadius: Float = 1.5f
+	var indicatorInset: Float = 6f
 	var borderWidth: Float = 1f
 	var cornerRadius: Float = 6f
 	var padding: Padding = Padding(14f, 9f, 14f, 9f)
@@ -115,6 +119,12 @@ class Button : ViewGroup() {
 		val fill = Colors.lerp(Colors.lerp(base, hoverColor, hover), pressedColor, press * 0.6f)
 		val border = Colors.lerp(baseBorder, pressedBorderColor, press)
 		canvas.panel(0f, 0f, width, height, cornerRadius, fill, borderColor = border, borderWidth = borderWidth)
+		if (indicatorWidth > 0f && selection > 0.01f) {
+			val indHeight = (height - indicatorInset * 2f).coerceAtLeast(2f) * selection
+			val indY = (height - indHeight) / 2f
+			val indColor = Colors.multiplyAlpha(indicatorColor, selection)
+			canvas.panel(2f, indY, indicatorWidth, indHeight, indicatorRadius, indColor)
+		}
 		val contentHeight = maxOf(iconBoxHeight, font.lineHeight(textSize))
 		var cursor = when (contentAlignment) {
 			TextAlign.LEFT -> padding.left

@@ -2,9 +2,11 @@ package wtf.traumadev.beryllium.ui.component
 
 import net.minecraft.client.Minecraft
 import com.mojang.blaze3d.platform.InputConstants
+import com.mojang.blaze3d.platform.TextInputManager
 import wtf.traumadev.beryllium.render.Colors
 import wtf.traumadev.beryllium.render.font.FontRenderer
 import wtf.traumadev.beryllium.render.font.Fonts
+import wtf.traumadev.beryllium.render.texture.ImageSource
 import wtf.traumadev.beryllium.ui.View
 import wtf.traumadev.beryllium.ui.draw.UiCanvas
 import wtf.traumadev.beryllium.ui.layout.Size
@@ -38,6 +40,29 @@ class TextField : View() {
 	var cornerRadius: Float = 6f
 	var borderWidth: Float = 1f
 	var paddingH: Float = 8f
+	private val iconChanged: () -> Unit = { requestLayout() }
+	var icon: ImageSource? = null
+		set(value) {
+			val previous = field
+			field = value
+			if (previous !== value) {
+				previous?.removeChangeListener(iconChanged)
+				value?.addChangeListener(iconChanged)
+			}
+			requestLayout()
+		}
+	var iconSize: Float = 13f
+		set(value) {
+			field = value
+			requestLayout()
+		}
+	var iconSpacing: Float = 6f
+		set(value) {
+			field = value
+			requestLayout()
+		}
+	var iconTint: Int = Colors.withAlpha(Colors.WHITE, 130)
+	var focusedIconTint: Int = Colors.TRANSPARENT
 	var onSubmitted: ((String) -> Unit)? = null
 	var onTextChanged: ((String) -> Unit)? = null
 
@@ -52,13 +77,23 @@ class TextField : View() {
 
 	override fun measure(availableWidth: Float, availableHeight: Float) {
 		width = resolveSize(widthSpec, availableWidth, 80f)
-		height = resolveSize(heightSpec, availableHeight, font.lineHeight(textSize) + 12f)
+		height = resolveSize(heightSpec, availableHeight, maxOf(iconBoxHeight, font.lineHeight(textSize)) + 12f)
+	}
+
+	override fun onFocusGained() {
+		lastActivityNanos = System.nanoTime()
+		textInputManager()?.startTextInput(this)
+	}
+
+	override fun onFocusLost() {
+		selectionAnchor = -1
+		textInputManager()?.stopTextInput(this)
 	}
 
 	override fun onPress(button: Int): Boolean {
 		if (button != InputConstants.MOUSE_BUTTON_LEFT) return true
 		lastActivityNanos = System.nanoTime()
-		val contentX = (host?.mouseX ?: 0f) - absoluteX - paddingH + scrollOffset
+		val contentX = (host?.mouseX ?: 0f) - absoluteX - textOriginX + scrollOffset
 		cursor = indexAtX(contentX)
 		selectionAnchor = cursor
 		return true
@@ -67,7 +102,7 @@ class TextField : View() {
 	override fun onDrag(button: Int, deltaX: Float, deltaY: Float): Boolean {
 		if (button != InputConstants.MOUSE_BUTTON_LEFT) return true
 		lastActivityNanos = System.nanoTime()
-		val contentX = (host?.mouseX ?: 0f) - absoluteX - paddingH + scrollOffset
+		val contentX = (host?.mouseX ?: 0f) - absoluteX - textOriginX + scrollOffset
 		cursor = indexAtX(contentX)
 		return true
 	}
@@ -152,23 +187,33 @@ class TextField : View() {
 		updateScroll()
 		val border = if (focused) focusedBorderColor else idleBorderColor
 		canvas.panel(0f, 0f, width, height, cornerRadius, backgroundColor, borderColor = border, borderWidth = borderWidth)
-		val innerWidth = (width - paddingH * 2f).coerceAtLeast(0f)
+		val image = icon?.image
+		if (image != null && iconBoxWidth > 0f && iconBoxHeight > 0f) {
+			val tint = if (focused && focusedIconTint != Colors.TRANSPARENT) focusedIconTint else iconTint
+			canvas.image(image, paddingH, (height - iconBoxHeight) / 2f, iconBoxWidth, iconBoxHeight, tint)
+		}
+		val startX = textOriginX
+		val innerWidth = (width - startX - paddingH).coerceAtLeast(0f)
 		val lineHeight = font.lineHeight(textSize)
 		val textY = (height - lineHeight) / 2f
-		canvas.pushClip(paddingH, 0f, innerWidth, height)
+		canvas.pushClip(startX, 0f, innerWidth, height)
 		if (text.isEmpty() && !focused && hint.isNotEmpty()) {
-			canvas.text(hint, paddingH - scrollOffset, textY, textSize, hintColor, font)
+			canvas.text(hint, startX - scrollOffset, textY, textSize, hintColor, font)
 		}
 		val range = selectionRange()
 		if (range != null) {
-			val selectionStartX = paddingH - scrollOffset + font.textWidth(text.substring(0, range.first), textSize)
-			val selectionEndX = paddingH - scrollOffset + font.textWidth(text.substring(0, range.last + 1), textSize)
+			val selectionStartX = startX - scrollOffset + font.textWidth(text.substring(0, range.first), textSize)
+			val selectionEndX = startX - scrollOffset + font.textWidth(text.substring(0, range.last + 1), textSize)
 			canvas.rect(selectionStartX, textY, selectionEndX - selectionStartX, lineHeight, selectionColor)
 		}
+		val caretX = if (text.isEmpty()) {
+			startX - scrollOffset
+		} else {
+			startX - scrollOffset + font.textWidth(text.substring(0, cursor), textSize)
+		}
 		if (text.isNotEmpty()) {
-			val caretX = paddingH - scrollOffset + font.textWidth(text.substring(0, cursor), textSize)
 			if (cursor > 0) {
-				canvas.text(text.substring(0, cursor), paddingH - scrollOffset, textY, textSize, textColor, font)
+				canvas.text(text.substring(0, cursor), startX - scrollOffset, textY, textSize, textColor, font)
 			}
 			if (focused && caretVisible()) {
 				canvas.rect(caretX, textY, 1f, lineHeight, caretColor)
@@ -177,9 +222,22 @@ class TextField : View() {
 				canvas.text(text.substring(cursor), caretX + if (focused) CARET_GAP else 0f, textY, textSize, textColor, font)
 			}
 		} else if (focused && caretVisible()) {
-			canvas.rect(paddingH - scrollOffset, textY, 1f, lineHeight, caretColor)
+			canvas.rect(caretX, textY, 1f, lineHeight, caretColor)
+		}
+		if (focused) {
+			updateTextInputArea(caretX, textY, lineHeight)
 		}
 		canvas.popClip()
+	}
+
+	private fun textInputManager(): TextInputManager? = (Minecraft.getInstance() as Minecraft?)?.textInputManager()
+
+	private fun updateTextInputArea(caretX: Float, textY: Float, lineHeight: Float) {
+		val manager = textInputManager() ?: return
+		val left = (absoluteX + caretX).toInt()
+		val top = (absoluteY + textY).toInt()
+		val bottom = top + lineHeight.toInt().coerceAtLeast(1) + 1
+		manager.setTextInputArea(left, top, left + 1, bottom)
 	}
 
 	private fun caretVisible(): Boolean {
@@ -259,8 +317,27 @@ class TextField : View() {
 		return best
 	}
 
+	private val iconScale: Float
+		get() {
+			val image = icon?.image ?: return 0f
+			if (image.width <= 0 || image.height <= 0) return 0f
+			return if (iconSize > 0f) iconSize / image.height else 1f
+		}
+
+	private val iconBoxWidth: Float
+		get() = (icon?.image?.width ?: 0) * iconScale
+
+	private val iconBoxHeight: Float
+		get() = (icon?.image?.height ?: 0) * iconScale
+
+	private val iconAdvance: Float
+		get() = if (iconBoxWidth > 0f) iconBoxWidth + iconSpacing else 0f
+
+	private val textOriginX: Float
+		get() = paddingH + iconAdvance
+
 	private fun updateScroll() {
-		val innerWidth = (width - paddingH * 2f).coerceAtLeast(0f)
+		val innerWidth = (width - textOriginX - paddingH).coerceAtLeast(0f)
 		val trailing = if (focused) CARET_GAP else 0f
 		val caretX = font.textWidth(text.substring(0, cursor), textSize)
 		if (caretX + trailing - scrollOffset > innerWidth) scrollOffset = caretX + trailing - innerWidth
