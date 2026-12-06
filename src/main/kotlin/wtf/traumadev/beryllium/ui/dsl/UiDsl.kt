@@ -6,6 +6,7 @@ import wtf.traumadev.beryllium.ui.layout.Alignment
 import wtf.traumadev.beryllium.ui.layout.Box
 import wtf.traumadev.beryllium.ui.layout.Column
 import wtf.traumadev.beryllium.ui.layout.CrossAlignment
+import wtf.traumadev.beryllium.ui.layout.Grid
 import wtf.traumadev.beryllium.ui.layout.MainAlignment
 import wtf.traumadev.beryllium.ui.layout.Padding
 import wtf.traumadev.beryllium.ui.layout.Row
@@ -99,4 +100,27 @@ fun UiScope.scroll(
 	add(scrollView)
 	if (block != null) UiScope(scrollView).apply(block)
 	return scrollView
+}
+
+fun UiScope.grid(
+	columns: Int = 0,
+	minColumnWidth: Float = 0f,
+	maxColumns: Int = Int.MAX_VALUE,
+	gap: Float = 0f,
+	padding: Padding = Padding.ZERO,
+	width: Size = Size.Fill(),
+	height: Size = Size.Wrap,
+	block: (UiScope.() -> Unit)? = null
+): Grid {
+	val grid = Grid()
+	grid.columns = columns
+	grid.minColumnWidth = minColumnWidth
+	grid.maxColumns = maxColumns
+	grid.gap = gap
+	grid.padding = padding
+	grid.widthSpec = width
+	grid.heightSpec = height
+	add(grid)
+	if (block != null) UiScope(grid).apply(block)
+	return grid
 }

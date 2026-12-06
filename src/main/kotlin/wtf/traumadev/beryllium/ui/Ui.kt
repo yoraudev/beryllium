@@ -15,9 +15,13 @@ abstract class Ui(val id: String) {
 
 	protected open fun onClosed() {}
 
+	protected open fun onResized(width: Float, height: Float) {}
+
 	private var host: UiHost? = null
 	private var cachedRoot: ViewGroup? = null
 	private var openFlag = false
+
+	fun findById(id: String): View? = cachedRoot?.findById(id)
 
 	val isOpen: Boolean
 		get() = openFlag
@@ -56,7 +60,7 @@ abstract class Ui(val id: String) {
 			cachedRoot = it
 			installCloseHandlers(it)
 		}
-		val screenHost = UiHost(root, closeHandler = { closeInternal() })
+		val screenHost = UiHost(root, closeHandler = { closeInternal() }, resizeHandler = { w, h -> onResized(w, h) })
 		host = screenHost
 		Minecraft.getInstance().gui.setScreen(UiScreen(screenHost) { closeInternal() })
 		onOpened()

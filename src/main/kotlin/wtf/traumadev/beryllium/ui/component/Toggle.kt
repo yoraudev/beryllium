@@ -22,6 +22,9 @@ class Toggle(initialChecked: Boolean = false) : View() {
 	var knobColor: Int = Colors.WHITE
 	var knobOffColor: Int = knobColor
 	var knobOnColor: Int = knobColor
+	var knobInset: Float = KNOB_INSET
+	var trackBorderColor: Int = Colors.TRANSPARENT
+	var trackBorderWidth: Float = 0f
 
 	var onToggled: ((Boolean) -> Unit)? = null
 
@@ -51,9 +54,10 @@ class Toggle(initialChecked: Boolean = false) : View() {
 		val progress = knobSpring.value.coerceIn(0f, 1f)
 		val fill = Colors.lerp(trackOffColor, trackOnColor, progress)
 		val knob = Colors.lerp(knobOffColor, knobOnColor, progress)
-		canvas.panel(0f, 0f, width, height, height / 2f, fill)
-		val knobDiameter = (height - KNOB_INSET * 2f).coerceAtLeast(2f)
-		val knobX = KNOB_INSET + progress * (width - KNOB_INSET * 2f - knobDiameter)
+		canvas.panel(0f, 0f, width, height, height / 2f, fill, borderColor = trackBorderColor, borderWidth = trackBorderWidth)
+		val inset = knobInset.coerceIn(1f, height / 2f - 1f)
+		val knobDiameter = (height - inset * 2f).coerceAtLeast(2f)
+		val knobX = inset + progress * (width - inset * 2f - knobDiameter)
 		canvas.circle(knobX + knobDiameter / 2f, height / 2f, knobDiameter / 2f, knob)
 	}
 
