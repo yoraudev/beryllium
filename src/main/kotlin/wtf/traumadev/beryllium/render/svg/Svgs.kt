@@ -43,7 +43,6 @@ internal object Svgs {
 				isDaemon = true
 				start()
 			}
-			Logger.info("SVG file watching enabled")
 		} catch (e: Exception) {
 			Logger.error("Failed to start SVG file watching", e)
 			watchService = null

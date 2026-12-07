@@ -31,6 +31,16 @@ class Grid : ViewGroup() {
 			field = value
 			requestLayout()
 		}
+	var stretchRowHeight: Boolean = false
+		set(value) {
+			field = value
+			requestLayout()
+		}
+	var uniformRowHeight: Boolean = false
+		set(value) {
+			field = value
+			requestLayout()
+		}
 
 	private var measuredCols = 1
 	private var measuredCellWidth = 0f
@@ -83,6 +93,23 @@ class Grid : ViewGroup() {
 			if (rowIndex > 0) totalHeight += gap
 			val thisRowWidth = if (innerWidth.isFinite()) innerWidth else rowMaxChildW * col + gap * (col - 1)
 			maxRowWidth = max(maxRowWidth, thisRowWidth)
+		}
+
+		if ((stretchRowHeight || uniformRowHeight) && visible.isNotEmpty()) {
+			if (uniformRowHeight) {
+				val uniformH = rowHeights.maxOrNull() ?: 0f
+				for (i in rowHeights.indices) rowHeights[i] = uniformH
+				totalHeight = uniformH * rowHeights.size + gap * (rowHeights.size - 1)
+			}
+			for ((index, child) in visible.withIndex()) {
+				val targetH = rowHeights[index / measuredCols]
+				if (child.height < targetH) {
+					val previousSpec = child.heightSpec
+					child.setHeightSpecSilent(Size.Fixed(targetH))
+					child.measure(measuredCellWidth, targetH)
+					child.setHeightSpecSilent(previousSpec)
+				}
+			}
 		}
 
 		width = resolveSize(widthSpec, availableWidth, maxRowWidth + padding.horizontal)

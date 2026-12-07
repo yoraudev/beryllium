@@ -11,11 +11,17 @@ open class View {
 			field = value
 			requestLayout()
 		}
-	var heightSpec: Size = Size.Wrap
+	private var _heightSpec: Size = Size.Wrap
+	var heightSpec: Size
+		get() = _heightSpec
 		set(value) {
-			field = value
+			_heightSpec = value
 			requestLayout()
 		}
+
+	internal fun setHeightSpecSilent(spec: Size) {
+		_heightSpec = spec
+	}
 
 	var x: Float = 0f
 		internal set
