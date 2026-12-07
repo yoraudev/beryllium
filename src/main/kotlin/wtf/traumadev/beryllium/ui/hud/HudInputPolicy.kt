@@ -25,7 +25,11 @@ internal object HudInputPolicy {
 		}
 		EventBus.subscribe<MouseMoveEvent>(priority = POLICY_PRIORITY) { event ->
 			if (!active()) return@subscribe
-			HudManager.host().routeMouseMove(event.x, event.y)
+			if (HudManager.editMode) {
+				HudManager.routeEditMove(event.x, event.y)
+			} else {
+				HudManager.host().routeMouseMove(event.x, event.y)
+			}
 		}
 		EventBus.subscribe<MouseClickEvent>(priority = POLICY_PRIORITY) { event ->
 			if (!active()) return@subscribe
@@ -39,15 +43,20 @@ internal object HudInputPolicy {
 			if (consumed) event.isCancelled = true
 		}
 		EventBus.subscribe<MouseScrollEvent>(priority = POLICY_PRIORITY) { event ->
-			if (!active()) return@subscribe
+			if (!active() || HudManager.editMode) return@subscribe
 			if (HudManager.host().routeMouseScroll(event.x, event.y, event.xOffset, event.yOffset)) event.isCancelled = true
 		}
 		EventBus.subscribe<KeyPressEvent>(priority = POLICY_PRIORITY) { event ->
 			if (!active()) return@subscribe
-			if (HudManager.host().routeKey(event.key, event.action, event.mods)) event.isCancelled = true
+			val consumed = if (HudManager.editMode) {
+				HudManager.routeEditKey(event.key, event.action, event.mods)
+			} else {
+				HudManager.host().routeKey(event.key, event.action, event.mods)
+			}
+			if (consumed) event.isCancelled = true
 		}
 		EventBus.subscribe<CharTypedEvent>(priority = POLICY_PRIORITY) { event ->
-			if (!active()) return@subscribe
+			if (!active() || HudManager.editMode) return@subscribe
 			if (HudManager.host().routeChar(event.codepoint)) event.isCancelled = true
 		}
 	}
@@ -67,8 +76,6 @@ internal object HudInputPolicy {
 	}
 
 	private fun updateChatState() {
-		val minecraft = Minecraft.getInstance()
-		if (minecraft.gui == null) return
 		val now = isChatOpen()
 		if (now == chatOpen) return
 		chatOpen = now

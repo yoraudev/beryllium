@@ -1,9 +1,10 @@
 package wtf.traumadev.beryllium.ui.hud
 
-import net.minecraft.client.Minecraft
 import wtf.traumadev.beryllium.render.Colors
 import wtf.traumadev.beryllium.ui.UiHost
 import wtf.traumadev.beryllium.ui.UiScreen
+import wtf.traumadev.beryllium.ui.ViewGroup
+import wtf.traumadev.beryllium.ui.component.Panel
 import wtf.traumadev.beryllium.ui.dsl.box
 import wtf.traumadev.beryllium.ui.dsl.button
 import wtf.traumadev.beryllium.ui.dsl.panel
@@ -15,25 +16,45 @@ import wtf.traumadev.beryllium.ui.layout.CrossAlignment
 import wtf.traumadev.beryllium.ui.layout.Padding
 import wtf.traumadev.beryllium.ui.layout.Size
 
-internal class HudEditorScreen(onClosed: () -> Unit) : UiScreen(UiHost(buildRoot()), onClosed) {
+internal class HudEditorScreen(
+	private val overlay: HudEditorOverlay,
+	onClosed: () -> Unit,
+) : UiScreen(UiHost(overlay.root), onClosed) {
+
+	internal fun isOverlayHit(x: Float, y: Float): Boolean = overlay.isOverlayHit(x, y)
+
+	internal fun onStateChanged() = overlay.onStateChanged()
+
 	companion object {
-		internal fun buildRoot() = ui {
-			box(width = Size.Fill(), height = Size.Wrap, alignment = Alignment.TOP_CENTER) {
-				panel(
-					radius = 10f,
-					fill = Colors.hex("#E614141B"),
-					borderColor = Colors.hex("#3C3C46"),
-					borderWidth = 1f,
-					shadowColor = Colors.withAlpha(Colors.BLACK, 110),
-					shadowOffsetY = 4f,
-					shadowSpread = 12f
-				) {
-					row(gap = 12f, padding = Padding(12f, 8f, 12f, 8f), crossAlignment = CrossAlignment.CENTER) {
-						text("HUD Editor - drag elements to move them, click Done to save", size = 13f)
-						val done = button("Done") { Minecraft.getInstance().gui.setScreen(null) }
-						done.padding = Padding(10f, 4f, 10f, 4f)
+		internal fun buildRoot(): ViewGroup =
+			(HudManager.editorOverlayFactory?.invoke() ?: defaultOverlay()).root
+
+		internal fun defaultOverlay(): HudEditorOverlay {
+			lateinit var dock: Panel
+			val root = ui {
+				box(width = Size.Fill(), height = Size.Fill(), alignment = Alignment.BOTTOM_CENTER) {
+					dock = panel(
+						radius = 8f,
+						fill = Colors.hex("#E614141B"),
+						borderColor = Colors.hex("#3C3C46"),
+						borderWidth = 1f,
+					) {
+						row(gap = 10f, padding = Padding(10f, 6f, 10f, 6f), crossAlignment = CrossAlignment.CENTER) {
+							text("HUD Editor", size = 12f)
+							val done = button("Done") { HudManager.closeEditor() }
+							done.padding = Padding(10f, 4f, 10f, 4f)
+						}.apply {
+							interceptsInput = false
+						}
 					}
+				}.apply {
+					padding = Padding(12f, 0f, 12f, 14f)
+					interceptsInput = false
 				}
+			}
+			return object : HudEditorOverlay {
+				override val root: ViewGroup = root
+				override fun isOverlayHit(x: Float, y: Float): Boolean = dock.containsPoint(x, y)
 			}
 		}
 	}
