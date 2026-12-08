@@ -3,7 +3,11 @@ package wtf.traumadev.beryllium.ui.layout
 import wtf.traumadev.beryllium.render.Colors
 import wtf.traumadev.beryllium.ui.View
 import wtf.traumadev.beryllium.ui.ViewGroup
+import wtf.traumadev.beryllium.ui.anim.Animator
+import wtf.traumadev.beryllium.ui.anim.Ticked
 import wtf.traumadev.beryllium.ui.draw.UiCanvas
+import kotlin.math.abs
+import kotlin.math.exp
 
 class ScrollView : ViewGroup() {
 	var gap: Float = 0f
@@ -13,11 +17,19 @@ class ScrollView : ViewGroup() {
 			requestLayout()
 		}
 	var scrollSpeed: Float = 32f
+	var smoothScroll: Boolean = true
+		set(value) {
+			field = value
+			if (!value) snapToTarget()
+		}
+	var scrollSmoothing: Float = DEFAULT_SCROLL_SMOOTHING
 	var thumbWidth: Float = THUMB_WIDTH
 	var thumbColor: Int = Colors.withAlpha(Colors.WHITE, 60)
 	var alwaysShowScrollbar: Boolean = false
 
 	var scrollY: Float = 0f
+		private set
+	var targetScrollY: Float = 0f
 		private set
 	var maxScroll: Float = 0f
 		private set
@@ -29,19 +41,84 @@ class ScrollView : ViewGroup() {
 	val scrollable: Boolean
 		get() = maxScroll > 0f
 
+	private val scrollTicker = object : Ticked {
+		override fun update(deltaTime: Float) {
+			if (host == null || !isEffectivelyVisible()) {
+				snapToTarget()
+				return
+			}
+			if (deltaTime <= 0f) return
+			val clampedTarget = targetScrollY.coerceIn(0f, maxScroll)
+			targetScrollY = clampedTarget
+			if (!smoothScroll || scrollSmoothing <= 0f) {
+				snapToTarget()
+				return
+			}
+			val factor = 1f - exp((-scrollSmoothing * deltaTime).toDouble()).toFloat()
+			val next = scrollY + (clampedTarget - scrollY) * factor
+			if (abs(clampedTarget - next) <= SETTLE_EPSILON) {
+				scrollY = clampedTarget
+				Animator.cancel(this)
+			} else {
+				scrollY = next
+			}
+			requestLayout()
+		}
+	}
+
+	private fun isEffectivelyVisible(): Boolean {
+		var current: View? = this
+		while (current != null) {
+			if (!current.visible) return false
+			current = current.parent
+		}
+		return true
+	}
+
 	init {
 		clipContent = true
 	}
 
-	fun scrollTo(target: Float) {
+	fun scrollTo(target: Float, animate: Boolean = false) {
 		val clamped = target.coerceIn(0f, maxScroll)
-		if (clamped == scrollY) return
-		scrollY = clamped
-		requestLayout()
+		if (!animate || !smoothScroll || scrollSmoothing <= 0f) {
+			Animator.cancel(scrollTicker)
+			targetScrollY = clamped
+			if (scrollY == clamped) return
+			scrollY = clamped
+			requestLayout()
+			return
+		}
+		targetScrollY = clamped
+		if (abs(targetScrollY - scrollY) <= SETTLE_EPSILON) {
+			Animator.cancel(scrollTicker)
+			if (scrollY == targetScrollY) return
+			scrollY = targetScrollY
+			requestLayout()
+			return
+		}
+		Animator.play(scrollTicker)
 	}
 
-	fun scrollBy(delta: Float) {
-		scrollTo(scrollY + delta)
+	fun scrollBy(delta: Float, animate: Boolean = smoothScroll) {
+		val remaining = targetScrollY - scrollY
+		val base = if (animate && smoothScroll && remaining * delta < 0f) scrollY else targetScrollY
+		scrollTo(base + delta, animate = animate)
+	}
+
+	private fun snapToTarget() {
+		Animator.cancel(scrollTicker)
+		val clamped = targetScrollY.coerceIn(0f, maxScroll)
+		targetScrollY = clamped
+		if (scrollY != clamped) {
+			scrollY = clamped
+			requestLayout()
+		}
+	}
+
+	override fun resetInputState() {
+		super.resetInputState()
+		snapToTarget()
 	}
 
 	override fun measure(availableWidth: Float, availableHeight: Float) {
@@ -63,7 +140,13 @@ class ScrollView : ViewGroup() {
 	}
 
 	override fun onArrange() {
-		var y = padding.top - scrollY.coerceIn(0f, maxScroll)
+		targetScrollY = targetScrollY.coerceIn(0f, maxScroll)
+		scrollY = scrollY.coerceIn(0f, maxScroll)
+		if (abs(targetScrollY - scrollY) <= SETTLE_EPSILON) {
+			scrollY = targetScrollY
+			Animator.cancel(scrollTicker)
+		}
+		var y = padding.top - scrollY
 		for (child in children) {
 			if (!child.visible) continue
 			child.arrange(padding.left, y)
@@ -73,7 +156,7 @@ class ScrollView : ViewGroup() {
 
 	override fun onScroll(deltaX: Double, deltaY: Double): Boolean {
 		if (!scrollable) return false
-		scrollBy((-deltaY * scrollSpeed).toFloat())
+		scrollBy((-deltaY * scrollSpeed).toFloat(), animate = smoothScroll)
 		return true
 	}
 
@@ -114,5 +197,7 @@ class ScrollView : ViewGroup() {
 		private const val SCROLLBAR_WIDTH = 8f
 		private const val THUMB_WIDTH = 4f
 		private const val MIN_THUMB = 16f
+		const val DEFAULT_SCROLL_SMOOTHING = 16f
+		private const val SETTLE_EPSILON = 0.15f
 	}
 }
